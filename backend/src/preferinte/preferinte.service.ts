@@ -26,4 +26,26 @@ export class PreferinteService {
 
     return actualizate;
   }
+
+  // Folosita de rutele publice (manifest PWA / iconita), care nu au token JWT:
+  // telefonul descarca manifestul si iconita fara sa trimita autentificarea.
+  async getIconita(
+    utilizatorId: string,
+  ): Promise<{ mime: string; continut: Buffer } | null> {
+    const utilizator = await this.prisma.utilizator.findUnique({
+      where: { id: utilizatorId },
+      select: { preferinte: true },
+    });
+    const preferinte = (utilizator?.preferinte ?? {}) as {
+      iconitaPersonalizata?: string | null;
+    };
+    const potrivire = /^data:(image\/(?:png|jpeg|webp));base64,(.+)$/.exec(
+      preferinte.iconitaPersonalizata ?? '',
+    );
+    if (!potrivire) return null;
+    return {
+      mime: potrivire[1],
+      continut: Buffer.from(potrivire[2], 'base64'),
+    };
+  }
 }

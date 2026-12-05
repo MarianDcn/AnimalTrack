@@ -32,6 +32,7 @@ import {
 } from '../api/backup';
 import { trimiteSugestie } from '../api/sugestii';
 import { actualizeazaFerma } from '../api/ferma';
+import { pregatesteIconita } from '../utils/iconita';
 import type { BackupAutomatInfo } from '../types/backup';
 import { useAuth } from '../auth/AuthContext';
 import {
@@ -72,6 +73,25 @@ export function SetariPage() {
 
   const [backupuriAuto, setBackupuriAuto] = useState<BackupAutomatInfo[] | null>(null);
   const [eroareAuto, setEroareAuto] = useState<string | null>(null);
+
+  const [eroareIconita, setEroareIconita] = useState<string | null>(null);
+  const [seProceseazaIconita, setSeProceseazaIconita] = useState(false);
+
+  async function handleAlegeIconita(e: ChangeEvent<HTMLInputElement>) {
+    const fisier = e.target.files?.[0];
+    e.target.value = ''; // permite alegerea aceluiasi fisier din nou
+    if (!fisier) return;
+    setEroareIconita(null);
+    setSeProceseazaIconita(true);
+    try {
+      const dataUrl = await pregatesteIconita(fisier);
+      actualizeazaPreferinte({ iconitaPersonalizata: dataUrl });
+    } catch (err) {
+      setEroareIconita(err instanceof Error ? err.message : 'Nu am putut folosi aceasta imagine.');
+    } finally {
+      setSeProceseazaIconita(false);
+    }
+  }
 
   const [mesajSugestie, setMesajSugestie] = useState('');
   const [seTrimiteSugestie, setSeTrimiteSugestie] = useState(false);
@@ -234,7 +254,8 @@ export function SetariPage() {
                   preferinte.culoarePrincipala === PREFERINTE_IMPLICITE.culoarePrincipala &&
                   preferinte.densitateTabele === PREFERINTE_IMPLICITE.densitateTabele &&
                   preferinte.marimeText === PREFERINTE_IMPLICITE.marimeText &&
-                  preferinte.paginaImplicita === PREFERINTE_IMPLICITE.paginaImplicita
+                  preferinte.paginaImplicita === PREFERINTE_IMPLICITE.paginaImplicita &&
+                  preferinte.iconitaPersonalizata === PREFERINTE_IMPLICITE.iconitaPersonalizata
                 }
               >
                 Reseteaza la implicit
@@ -355,6 +376,54 @@ export function SetariPage() {
                 </ToggleButton>
               ))}
             </ToggleButtonGroup>
+
+            <Typography variant="subtitle2" sx={{ mt: 3, mb: 1 }}>
+              Iconita aplicatiei
+            </Typography>
+            <Stack direction="row" spacing={2} sx={{ alignItems: 'center', flexWrap: 'wrap', rowGap: 1 }}>
+              <Box
+                component="img"
+                src={preferinte.iconitaPersonalizata ?? '/favicon.svg'}
+                alt="Iconita curenta"
+                sx={{
+                  width: 48,
+                  height: 48,
+                  borderRadius: 1,
+                  border: '1px solid',
+                  borderColor: 'divider',
+                  objectFit: 'cover',
+                }}
+              />
+              <Button
+                component="label"
+                variant="outlined"
+                size="small"
+                startIcon={<FileUploadIcon />}
+                disabled={seProceseazaIconita}
+              >
+                {preferinte.iconitaPersonalizata ? 'Schimba poza' : 'Alege o poza'}
+                <input hidden type="file" accept="image/*" onChange={handleAlegeIconita} />
+              </Button>
+              {preferinte.iconitaPersonalizata && (
+                <Button
+                  size="small"
+                  startIcon={<RestoreIcon />}
+                  onClick={() => actualizeazaPreferinte({ iconitaPersonalizata: null })}
+                >
+                  Foloseste iconita implicita
+                </Button>
+              )}
+            </Stack>
+            <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 1 }}>
+              Se vede doar pe contul tau: in tab-ul browserului si pe aplicatia instalata pe telefon.
+              Daca aplicatia e deja instalata, sterge-o si instaleaz-o din nou ca sa apara poza noua.
+              Poza se taie patrat, pe centru.
+            </Typography>
+            {eroareIconita && (
+              <Alert severity="error" sx={{ mt: 1 }}>
+                {eroareIconita}
+              </Alert>
+            )}
           </CardContent>
         </Card>
 

@@ -4,6 +4,7 @@ import CssBaseline from '@mui/material/CssBaseline';
 import { ThemeProvider, createTheme } from '@mui/material/styles';
 import useMediaQuery from '@mui/material/useMediaQuery';
 import { actualizeazaPreferinteServer, getPreferinteServer } from '../api/preferinte';
+import { API_URL } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
 
 export type TemaMod = 'deschis' | 'intunecat' | 'automat';
@@ -17,6 +18,8 @@ export interface PreferinteInterfata {
   densitateTabele: DensitateTabel;
   marimeText: MarimeText;
   paginaImplicita: PaginaImplicita;
+  /** Data URL (PNG/JPEG/WEBP, max 512x512) sau null pentru iconita implicita. */
+  iconitaPersonalizata: string | null;
 }
 
 export const PREFERINTE_IMPLICITE: PreferinteInterfata = {
@@ -25,6 +28,7 @@ export const PREFERINTE_IMPLICITE: PreferinteInterfata = {
   densitateTabele: 'compacta',
   marimeText: 'normal',
   paginaImplicita: '/',
+  iconitaPersonalizata: null,
 };
 
 export const CULORI_PRESTABILITE = [
@@ -35,6 +39,59 @@ export const CULORI_PRESTABILITE = [
   { nume: 'Turcoaz', valoare: '#00838f' },
   { nume: 'Rosu', valoare: '#c62828' },
 ];
+
+const ICONITA_IMPLICITA = { href: '/favicon.svg', type: 'image/svg+xml' };
+
+// Schimba iconita din tab-ul browserului. Linkul exista deja in index.html;
+// il cream doar ca masura de siguranta.
+function aplicaFavicon(dataUrl: string | null) {
+  let link = document.querySelector<HTMLLinkElement>('link[rel="icon"]');
+  if (!link) {
+    link = document.createElement('link');
+    link.rel = 'icon';
+    document.head.appendChild(link);
+  }
+  if (dataUrl) {
+    link.type = dataUrl.slice(5, dataUrl.indexOf(';')); // "data:image/png;base64,..." -> "image/png"
+    link.href = dataUrl;
+  } else {
+    link.type = ICONITA_IMPLICITA.type;
+    link.href = ICONITA_IMPLICITA.href;
+  }
+}
+
+// Valorile originale din index.html (manifestul e adaugat la build de vite-plugin-pwa).
+// Le retinem la prima schimbare, ca sa le putem pune la loc.
+const originale = new Map<string, string>();
+
+function seteazaLink(rel: string, href: string | null) {
+  const link = document.querySelector<HTMLLinkElement>(`link[rel="${rel}"]`);
+  if (!link) return;
+  if (!originale.has(rel)) originale.set(rel, link.getAttribute('href') ?? '');
+  link.href = href ?? originale.get(rel)!;
+}
+
+// Hash scurt al pozei: schimba URL-ul cand se schimba poza, ca browserul/telefonul
+// sa nu ramana cu varianta veche din cache.
+function versiuneIconita(dataUrl: string): string {
+  let h = 0;
+  for (let i = 0; i < dataUrl.length; i += 1) h = (Math.imul(31, h) + dataUrl.charCodeAt(i)) | 0;
+  return (h >>> 0).toString(36);
+}
+
+// Pentru aplicatia instalata (PWA): manifestul si iconita iOS se iau de pe backend,
+// personalizate pentru acest utilizator. Telefonul le citeste in momentul instalarii.
+function aplicaIconitaPWA(utilizatorId: string | null, dataUrl: string | null) {
+  if (!utilizatorId || !dataUrl) {
+    seteazaLink('manifest', null);
+    seteazaLink('apple-touch-icon', null);
+    return;
+  }
+  const baza = `${API_URL.replace(/\/$/, '')}/preferinte/public/${utilizatorId}`;
+  const v = versiuneIconita(dataUrl);
+  seteazaLink('manifest', `${baza}/manifest.webmanifest?v=${v}`);
+  seteazaLink('apple-touch-icon', `${baza}/iconita?v=${v}`);
+}
 
 const CHEIE_STOCARE = 'animaltrack.preferinteInterfata';
 
@@ -104,13 +161,29 @@ export function PreferinteProvider({ children }: { children: ReactNode }) {
       getPreferinteServer()
         .then((dinServer) => {
           if (dinServer && Object.keys(dinServer).length > 0) {
-            const combinate = { ...preferinteRef.current, ...dinServer };
+            // Iconita tine strict de cont: nu o mostenim din localStorage (unde poate
+            // fi ramasa de la alt utilizator logat inainte pe acelasi dispozitiv).
+            const combinate = {
+              ...preferinteRef.current,
+              ...dinServer,
+              iconitaPersonalizata: dinServer.iconitaPersonalizata ?? null,
+            };
             salveazaLocal(combinate);
             setPreferinte(combinate);
           } else {
             // executat abia cand ii vine randul in coada, deci citeste starea
             // cea mai proaspata (poate include, intre timp, o schimbare a utilizatorului)
-            trimitePeCoada(() => actualizeazaPreferinteServer(preferinteRef.current).catch(() => {}));
+            // Iconita nu se migreaza: ce e local poate apartine altui cont.
+            setPreferinte((prev) => {
+              const faraIconita = { ...prev, iconitaPersonalizata: null };
+              salveazaLocal(faraIconita);
+              return faraIconita;
+            });
+            trimitePeCoada(() =>
+              actualizeazaPreferinteServer({ ...preferinteRef.current, iconitaPersonalizata: null }).catch(
+                () => {},
+              ),
+            );
           }
         })
         .catch(() => {
@@ -121,7 +194,16 @@ export function PreferinteProvider({ children }: { children: ReactNode }) {
   }, [user]);
 
   useEffect(() => {
-    if (!user) utilizatorSincronizat.current = null;
+    if (user) return;
+    utilizatorSincronizat.current = null;
+    // La delogare stergem iconita din copia locala, ca urmatorul cont logat pe acest
+    // dispozitiv sa nu o vada nici pentru o clipa. Ea ramane salvata pe server.
+    setPreferinte((prev) => {
+      if (prev.iconitaPersonalizata === null) return prev;
+      const faraIconita = { ...prev, iconitaPersonalizata: null };
+      salveazaLocal(faraIconita);
+      return faraIconita;
+    });
   }, [user]);
 
   function actualizeazaPreferinte(partiale: Partial<PreferinteInterfata>) {
@@ -146,6 +228,15 @@ export function PreferinteProvider({ children }: { children: ReactNode }) {
       trimitePeCoada(() => actualizeazaPreferinteServer(PREFERINTE_IMPLICITE).catch(() => {}));
     }
   }
+
+  // Iconita personalizata apare doar cat timp utilizatorul e logat;
+  // pe pagina de login si dupa delogare revine iconita implicita.
+  const iconitaActiva = user ? preferinte.iconitaPersonalizata : null;
+  const idUtilizator = user?.id ?? null;
+  useEffect(() => {
+    aplicaFavicon(iconitaActiva);
+    aplicaIconitaPWA(idUtilizator, iconitaActiva);
+  }, [idUtilizator, iconitaActiva]);
 
   const modEfectiv: 'light' | 'dark' =
     preferinte.tema === 'automat'
