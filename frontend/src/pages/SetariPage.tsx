@@ -77,6 +77,26 @@ export function SetariPage() {
   const [eroareIconita, setEroareIconita] = useState<string | null>(null);
   const [seProceseazaIconita, setSeProceseazaIconita] = useState(false);
 
+  // Iconita se salveaza pe server (de acolo o ia si aplicatia instalata). Daca salvarea
+  // esueaza, revenim la iconita anterioara si spunem de ce, ca sa nu para salvata
+  // si apoi sa dispara la urmatoarea deschidere.
+  async function salveazaIconita(dataUrl: string | null) {
+    const anterioara = preferinte.iconitaPersonalizata;
+    try {
+      await actualizeazaPreferinte({ iconitaPersonalizata: dataUrl });
+    } catch (err) {
+      void actualizeazaPreferinte({ iconitaPersonalizata: anterioara }).catch(() => {});
+      const status = (err as { response?: { status?: number } })?.response?.status;
+      throw new Error(
+        status === 413
+          ? 'Poza este prea mare pentru server. Incearca o poza mai mica.'
+          : status === 400
+            ? 'Serverul nu accepta iconita. Verifica daca backend-ul are ultima versiune (redeploy pe Render).'
+            : 'Nu am putut salva iconita pe server. Verifica conexiunea si incearca din nou.',
+      );
+    }
+  }
+
   async function handleAlegeIconita(e: ChangeEvent<HTMLInputElement>) {
     const fisier = e.target.files?.[0];
     e.target.value = ''; // permite alegerea aceluiasi fisier din nou
@@ -85,7 +105,7 @@ export function SetariPage() {
     setSeProceseazaIconita(true);
     try {
       const dataUrl = await pregatesteIconita(fisier);
-      actualizeazaPreferinte({ iconitaPersonalizata: dataUrl });
+      await salveazaIconita(dataUrl);
     } catch (err) {
       setEroareIconita(err instanceof Error ? err.message : 'Nu am putut folosi aceasta imagine.');
     } finally {
@@ -408,7 +428,12 @@ export function SetariPage() {
                 <Button
                   size="small"
                   startIcon={<RestoreIcon />}
-                  onClick={() => actualizeazaPreferinte({ iconitaPersonalizata: null })}
+                  onClick={() => {
+                    setEroareIconita(null);
+                    salveazaIconita(null).catch((err: unknown) =>
+                      setEroareIconita(err instanceof Error ? err.message : 'Eroare la salvare.'),
+                    );
+                  }}
                 >
                   Foloseste iconita implicita
                 </Button>

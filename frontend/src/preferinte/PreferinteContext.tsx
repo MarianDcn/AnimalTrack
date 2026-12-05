@@ -116,7 +116,8 @@ function salveazaLocal(preferinte: PreferinteInterfata) {
 
 interface PreferinteContextValoare {
   preferinte: PreferinteInterfata;
-  actualizeazaPreferinte: (partiale: Partial<PreferinteInterfata>) => void;
+  /** Aplica imediat local; promisiunea se respinge daca salvarea pe server esueaza. */
+  actualizeazaPreferinte: (partiale: Partial<PreferinteInterfata>) => Promise<void>;
   reseteazaPreferinte: () => void;
 }
 
@@ -206,19 +207,28 @@ export function PreferinteProvider({ children }: { children: ReactNode }) {
     });
   }, [user]);
 
-  function actualizeazaPreferinte(partiale: Partial<PreferinteInterfata>) {
+  function actualizeazaPreferinte(partiale: Partial<PreferinteInterfata>): Promise<void> {
     setPreferinte((prev) => {
       const actualizate = { ...prev, ...partiale };
       salveazaLocal(actualizate);
       return actualizate;
     });
-    if (user) {
+    if (!user) return Promise.resolve();
+    const rezultat = new Promise<void>((resolve, reject) => {
       trimitePeCoada(() =>
-        actualizeazaPreferinteServer(partiale).catch(() => {
-          // esec retea - preferinta ramane aplicata local, se retrimite la urmatoarea schimbare
-        }),
+        actualizeazaPreferinteServer(partiale).then(
+          () => resolve(),
+          (err: unknown) => {
+            // preferinta ramane aplicata local; cine a apelat decide daca anunta utilizatorul
+            reject(err);
+          },
+        ),
       );
-    }
+    });
+    // Majoritatea apelurilor (tema, culoare...) nu asteapta rezultatul; fara acest
+    // handler, un esec ar aparea in consola ca "Uncaught (in promise)".
+    rezultat.catch(() => {});
+    return rezultat;
   }
 
   function reseteazaPreferinte() {

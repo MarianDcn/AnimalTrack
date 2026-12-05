@@ -17,7 +17,14 @@ export class PreferinteService {
 
   async update(utilizatorId: string, dto: UpdatePreferinteDto) {
     const existent = await this.findOne(utilizatorId);
-    const actualizate = { ...(existent as object), ...dto };
+    // DTO-ul primit are TOATE campurile (cele netrimise sunt `undefined`, din cauza
+    // claselor TS compilate pentru ES2022+). Fara acest filtru, schimbarea temei ar
+    // suprascrie cu `undefined` - adica ar sterge - restul preferintelor salvate.
+    // `null` ramane: inseamna "sterge intentionat" (de ex. iconita implicita).
+    const trimise = Object.fromEntries(
+      Object.entries(dto).filter(([, valoare]) => valoare !== undefined),
+    );
+    const actualizate = { ...(existent as object), ...trimise };
 
     await this.prisma.utilizator.update({
       where: { id: utilizatorId },
