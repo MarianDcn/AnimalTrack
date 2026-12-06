@@ -50,14 +50,18 @@ interface NodCuCopii extends NodArbore {
   copii: NodCuCopii[];
 }
 
+// `cheie` identifica pozitia unui nod in arbore (ex. "0/1/0"), nu pasarea. Aceeasi
+// pasare poate aparea de mai multe ori (parinti comuni la frati), iar fiecare aparitie
+// trebuie sa aiba propriul desen si propriile linii - de aceea nu folosim `id`.
 interface NodPozitionat extends NodArbore {
+  cheie: string;
   generatie: number;
   pozitieUnit: number;
 }
 
 interface Muchie {
-  parinteId: string;
-  copilId: string;
+  parinteCheie: string;
+  copilCheie: string;
 }
 
 function clamp(valoare: number, min: number, max: number): number {
@@ -95,26 +99,28 @@ function construiesteRadacina(
 
 function aseazaArbore(
   nod: NodCuCopii,
+  cheie: string,
   generatie: number,
   start: number,
   noduri: NodPozitionat[],
   muchii: Muchie[],
 ): number {
   if (nod.copii.length === 0) {
-    noduri.push({ ...nod, generatie, pozitieUnit: start + 0.5 });
+    noduri.push({ ...nod, cheie, generatie, pozitieUnit: start + 0.5 });
     return 1;
   }
 
   let cursor = start;
   const centre: number[] = [];
-  for (const copil of nod.copii) {
-    const latime = aseazaArbore(copil, generatie + 1, cursor, noduri, muchii);
+  for (const [index, copil] of nod.copii.entries()) {
+    const cheieCopil = `${cheie}/${index}`;
+    const latime = aseazaArbore(copil, cheieCopil, generatie + 1, cursor, noduri, muchii);
     centre.push(cursor + latime / 2);
     cursor += latime;
-    muchii.push({ parinteId: nod.id, copilId: copil.id });
+    muchii.push({ parinteCheie: cheie, copilCheie: cheieCopil });
   }
   const pozitieUnit = (centre[0] + centre[centre.length - 1]) / 2;
-  noduri.push({ ...nod, generatie, pozitieUnit });
+  noduri.push({ ...nod, cheie, generatie, pozitieUnit });
   return Math.max(cursor - start, 1);
 }
 
@@ -208,22 +214,22 @@ export function ArboreGrafic({
   orientare: OrientareArbore;
   onNodeClick: (id: string) => void;
 }) {
-  const { noduri, muchii, adancimeMaxima, latimeTotalaUnit, radacinaId } = useMemo(() => {
+  const { noduri, muchii, adancimeMaxima, latimeTotalaUnit, radacinaCheie } = useMemo(() => {
     const radacina = construiesteRadacina(arbore, mod);
     const noduriLocale: NodPozitionat[] = [];
     const muchiiLocale: Muchie[] = [];
-    const latime = aseazaArbore(radacina, 0, 0, noduriLocale, muchiiLocale);
+    const latime = aseazaArbore(radacina, '0', 0, 0, noduriLocale, muchiiLocale);
     const adancime = noduriLocale.reduce((max, n) => Math.max(max, n.generatie), 0);
     return {
       noduri: noduriLocale,
       muchii: muchiiLocale,
       adancimeMaxima: adancime,
       latimeTotalaUnit: latime,
-      radacinaId: radacina.id,
+      radacinaCheie: '0',
     };
   }, [arbore, mod]);
 
-  const mapaNoduri = useMemo(() => new Map(noduri.map((n) => [n.id, n])), [noduri]);
+  const mapaNoduri = useMemo(() => new Map(noduri.map((n) => [n.cheie, n])), [noduri]);
 
   const containerRef = useRef<HTMLDivElement>(null);
   const [offsetGeneratie, setOffsetGeneratie] = useState(0);
@@ -280,7 +286,7 @@ export function ArboreGrafic({
   useEffect(() => {
     const container = containerRef.current;
     if (!container) return;
-    const subiect = mapaNoduri.get(radacinaId);
+    const subiect = mapaNoduri.get(radacinaCheie);
     if (!subiect) return;
     const { x, y } = coordonate(
       subiect.generatie,
@@ -296,7 +302,7 @@ export function ArboreGrafic({
       container.scrollLeft = Math.max(0, x * scara - container.clientWidth / 2);
       container.scrollTop = 0;
     }
-  }, [mapaNoduri, radacinaId, orientare, offsetGeneratie, offsetPerpendicular, scara]);
+  }, [mapaNoduri, radacinaCheie, orientare, offsetGeneratie, offsetPerpendicular, scara]);
 
   // Pinch-to-zoom pe mobil si Ctrl+scroll pe desktop - ascultatori nativi,
   // ca preventDefault() sa functioneze sigur (evenimentele React sunt pasive implicit).
@@ -352,8 +358,8 @@ export function ArboreGrafic({
 
   const linii = useMemo(() => {
     return muchii.map((m) => {
-      const parinte = mapaNoduri.get(m.parinteId)!;
-      const copil = mapaNoduri.get(m.copilId)!;
+      const parinte = mapaNoduri.get(m.parinteCheie)!;
+      const copil = mapaNoduri.get(m.copilCheie)!;
       const pParinte = coordonate(parinte.generatie, parinte.pozitieUnit, orientare, offsetGeneratie, offsetPerpendicular);
       const pCopil = coordonate(copil.generatie, copil.pozitieUnit, orientare, offsetGeneratie, offsetPerpendicular);
       const hParinte = inaltimeCasuta(parinte.mutatii.length);
@@ -364,7 +370,7 @@ export function ArboreGrafic({
           y1: pParinte.y,
           x2: pCopil.x,
           y2: pCopil.y,
-          key: `${m.parinteId}-${m.copilId}`,
+          key: `${m.parinteCheie}>${m.copilCheie}`,
         };
       }
       return {
@@ -372,7 +378,7 @@ export function ArboreGrafic({
         y1: pParinte.y + hParinte,
         x2: pCopil.x,
         y2: pCopil.y,
-        key: `${m.parinteId}-${m.copilId}`,
+        key: `${m.parinteCheie}>${m.copilCheie}`,
       };
     });
   }, [muchii, mapaNoduri, orientare, offsetGeneratie, offsetPerpendicular]);
@@ -464,7 +470,7 @@ export function ArboreGrafic({
               const top = orientare === 'orizontala' ? y - h / 2 : y;
               const left = orientare === 'orizontala' ? x : x - BOX_W / 2;
               return (
-                <Box key={n.id} sx={{ position: 'absolute', left, top }}>
+                <Box key={n.cheie} sx={{ position: 'absolute', left, top }}>
                   <NodBox
                     nrInel={n.nrInel}
                     rnc={n.rnc}
