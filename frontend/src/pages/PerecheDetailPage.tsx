@@ -26,8 +26,8 @@ import DeleteIcon from '@mui/icons-material/Delete';
 import EditIcon from '@mui/icons-material/Edit';
 import EggIcon from '@mui/icons-material/Egg';
 import {
+  actualizeazaOu,
   actualizeazaSerie,
-  actualizeazaStatusOu,
   adaugaOu,
   creazaSerie,
   eclozeazaOu,
@@ -39,6 +39,15 @@ import { PerecheFormDialog } from '../components/PerecheFormDialog';
 import type { Pasare, SexPasare } from '../types/pasare';
 import type { Pereche } from '../types/pereche';
 import type { EclozeazaValues, Ou, SerieCuibarit, StatusOu } from '../types/cuibarit';
+
+// Data de azi in ora locala, ca YYYY-MM-DD (toISOString ar da data UTC, gresita
+// intre miezul noptii si ora 2-3 dimineata).
+function azi(): string {
+  const d = new Date();
+  const luna = String(d.getMonth() + 1).padStart(2, '0');
+  const zi = String(d.getDate()).padStart(2, '0');
+  return `${d.getFullYear()}-${luna}-${zi}`;
+}
 
 const SEX_LABEL: Record<string, string> = {
   MASCUL: 'Mascul',
@@ -71,6 +80,8 @@ export function PerecheDetailPage() {
   const [dialogSerieDeschis, setDialogSerieDeschis] = useState(false);
   const [serieEditata, setSerieEditata] = useState<SerieCuibarit | null>(null);
   const [ouEclozare, setOuEclozare] = useState<Ou | null>(null);
+  // Dialogul pentru data oului: { serieId } = ou nou in acea serie, { ou } = editare.
+  const [dialogOu, setDialogOu] = useState<{ serieId: string; ou?: Ou } | null>(null);
   const [dialogEditareDeschis, setDialogEditareDeschis] = useState(false);
   const [toatePasarile, setToatePasarile] = useState<Pasare[]>([]);
 
@@ -95,21 +106,16 @@ export function PerecheDetailPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);
 
-  async function onAdaugaOu(serieId: string) {
-    await adaugaOu(serieId, {});
-    incarca();
-  }
-
   async function onSchimbaStatus(ouId: string, status: StatusOu) {
-    await actualizeazaStatusOu(ouId, status);
+    await actualizeazaOu(ouId, { status });
     incarca();
   }
 
   async function onStergeSerie(serie: SerieCuibarit) {
     const confirmat = confirm(
       serie.oua.length > 0
-        ? `Stergi aceasta serie de cuibarit? Se sterg si cele ${serie.oua.length} oua asociate.`
-        : 'Stergi aceasta serie de cuibarit?',
+        ? `Stergi aceasta serie cuibar? Se sterg si cele ${serie.oua.length} oua asociate.`
+        : 'Stergi aceasta serie cuibar?',
     );
     if (!confirmat) return;
     await stergeSerie(serie.id);
@@ -119,7 +125,7 @@ export function PerecheDetailPage() {
   async function onStergePereche() {
     if (!pereche) return;
     const confirmat = confirm(
-      `Stergi perechea ${pereche.mascul.nrInel} × ${pereche.femela.nrInel}? Se sterg si toate seriile de cuibarit si ouale asociate.`,
+      `Stergi perechea ${pereche.mascul.nrInel} × ${pereche.femela.nrInel}? Se sterg si toate seriile cuibar si ouale asociate.`,
     );
     if (!confirmat) return;
     await stergePereche(pereche.id);
@@ -189,7 +195,7 @@ export function PerecheDetailPage() {
           mb: 2,
         }}
       >
-        <Typography variant="h6">Serii de cuibarit</Typography>
+        <Typography variant="h6">Serii cuibar</Typography>
         <Button variant="contained" size="small" onClick={() => setDialogSerieDeschis(true)}>
           Serie noua
         </Button>
@@ -213,7 +219,11 @@ export function PerecheDetailPage() {
                     ` · Primul ou: ${new Date(serie.dataPrimOu).toLocaleDateString('ro-RO')}`}
                 </Typography>
                 <Stack direction="row" spacing={1} sx={{ alignItems: 'center', flexWrap: 'wrap', rowGap: 1 }}>
-                  <Button size="small" startIcon={<EggIcon />} onClick={() => onAdaugaOu(serie.id)}>
+                  <Button
+                    size="small"
+                    startIcon={<EggIcon />}
+                    onClick={() => setDialogOu({ serieId: serie.id })}
+                  >
                     Adauga ou
                   </Button>
                   <IconButton size="small" onClick={() => setSerieEditata(serie)}>
@@ -242,6 +252,13 @@ export function PerecheDetailPage() {
                   >
                     <Typography variant="body2" sx={{ minWidth: 110 }}>
                       {new Date(ou.dataDepunere).toLocaleDateString('ro-RO')}
+                      <IconButton
+                        size="small"
+                        aria-label="Editeaza data oului"
+                        onClick={() => setDialogOu({ serieId: serie.id, ou })}
+                      >
+                        <EditIcon sx={{ fontSize: 16 }} />
+                      </IconButton>
                     </Typography>
                     <Chip
                       size="small"
@@ -287,7 +304,7 @@ export function PerecheDetailPage() {
 
         {serii.length === 0 && (
           <Typography variant="body2" color="text.secondary">
-            Nicio serie de cuibarit inca pentru aceasta pereche.
+            Nicio serie cuibar inca pentru aceasta pereche.
           </Typography>
         )}
       </Stack>
@@ -304,6 +321,14 @@ export function PerecheDetailPage() {
         perecheId={pereche.id}
         serie={serieEditata}
         onClose={() => setSerieEditata(null)}
+        onSaved={incarca}
+      />
+
+      <OuFormDialog
+        deschis={dialogOu !== null}
+        serieId={dialogOu?.serieId ?? null}
+        ou={dialogOu?.ou ?? null}
+        onClose={() => setDialogOu(null)}
         onSaved={incarca}
       />
 
@@ -343,7 +368,7 @@ function SerieFormDialog({
     if (open) {
       setDataImperechere(
         serie?.dataImperechere?.slice(0, 10) ??
-          (editare ? '' : new Date().toISOString().slice(0, 10)),
+          (editare ? '' : azi()),
       );
       setDataPrimOu(serie?.dataPrimOu?.slice(0, 10) ?? '');
       setEroare(null);
@@ -372,7 +397,7 @@ function SerieFormDialog({
 
   return (
     <Dialog open={open} onClose={onClose} maxWidth="xs" fullWidth>
-      <DialogTitle>{editare ? 'Editeaza seria de cuibarit' : 'Serie de cuibarit noua'}</DialogTitle>
+      <DialogTitle>{editare ? 'Editeaza seria cuibar' : 'Serie cuibar noua'}</DialogTitle>
       <form onSubmit={onSubmit}>
         <DialogContent>
           {eroare && (
@@ -412,7 +437,82 @@ function SerieFormDialog({
   );
 }
 
-const STARE_INITIALA_ECLOZARE: EclozeazaValues = { nrInel: '' };
+function OuFormDialog({
+  deschis,
+  serieId,
+  ou,
+  onClose,
+  onSaved,
+}: {
+  deschis: boolean;
+  serieId: string | null;
+  ou: Ou | null;
+  onClose: () => void;
+  onSaved: () => void;
+}) {
+  const [dataDepunere, setDataDepunere] = useState('');
+  const [eroare, setEroare] = useState<string | null>(null);
+  const [seSalveaza, setSeSalveaza] = useState(false);
+
+  useEffect(() => {
+    if (deschis) {
+      setDataDepunere(ou ? ou.dataDepunere.slice(0, 10) : azi());
+      setEroare(null);
+    }
+  }, [deschis, ou]);
+
+  async function onSubmit(e: FormEvent) {
+    e.preventDefault();
+    if (!serieId || !dataDepunere) return;
+    setEroare(null);
+    setSeSalveaza(true);
+    try {
+      if (ou) {
+        await actualizeazaOu(ou.id, { dataDepunere });
+      } else {
+        await adaugaOu(serieId, { dataDepunere });
+      }
+      onSaved();
+      onClose();
+    } catch {
+      setEroare('Salvarea a esuat');
+    } finally {
+      setSeSalveaza(false);
+    }
+  }
+
+  return (
+    <Dialog open={deschis} onClose={onClose} maxWidth="xs" fullWidth>
+      <DialogTitle>{ou ? 'Editeaza data oului' : 'Ou nou'}</DialogTitle>
+      <form onSubmit={onSubmit}>
+        <DialogContent>
+          {eroare && (
+            <Alert severity="error" sx={{ mb: 2 }}>
+              {eroare}
+            </Alert>
+          )}
+          <TextField
+            label="Data depunerii"
+            type="date"
+            fullWidth
+            required
+            slotProps={{ inputLabel: { shrink: true } }}
+            value={dataDepunere}
+            onChange={(e) => setDataDepunere(e.target.value)}
+          />
+        </DialogContent>
+        <DialogActions sx={{ px: 3, pb: 2 }}>
+          <Button onClick={onClose}>Anuleaza</Button>
+          <Button type="submit" variant="contained" disabled={seSalveaza || !dataDepunere}>
+            Salveaza
+          </Button>
+        </DialogActions>
+      </form>
+    </Dialog>
+  );
+}
+
+const STARE_INITIALA_ECLOZARE = (): EclozeazaValues => ({ nrInel: '', dataEclozare: azi() });
 
 function EclozeazaDialog({
   ou,
@@ -429,7 +529,7 @@ function EclozeazaDialog({
 
   useEffect(() => {
     if (ou) {
-      setValori(STARE_INITIALA_ECLOZARE);
+      setValori(STARE_INITIALA_ECLOZARE());
       setEroare(null);
     }
   }, [ou]);

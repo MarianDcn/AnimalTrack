@@ -15,7 +15,7 @@ export class OuaService {
       where: { id: serieId, pereche: { fermaId } },
     });
     if (!serie) {
-      throw new NotFoundException('Seria de cuibarit nu a fost gasita');
+      throw new NotFoundException('Seria cuibar nu a fost gasita');
     }
 
     const dataDepunere = dto.dataDepunere ?? new Date();
@@ -24,7 +24,9 @@ export class OuaService {
       data: { serieId, dataDepunere, status: StatusOu.DEPUS },
     });
 
-    if (!serie.dataPrimOu) {
+    // Data primului ou = cea mai veche data de depunere. Daca se adauga un ou cu data din
+    // trecut, "primul ou" trebuie sa se mute la el.
+    if (!serie.dataPrimOu || dataDepunere < serie.dataPrimOu) {
       await this.prisma.serieCuibarit.update({
         where: { id: serieId },
         data: { dataPrimOu: dataDepunere },
@@ -35,15 +37,38 @@ export class OuaService {
   }
 
   async updateStatus(fermaId: string, id: string, dto: UpdateOuDto) {
-    const ou = await this.prisma.ou.findFirst({ where: { id, serie: { pereche: { fermaId } } } });
+    const ou = await this.prisma.ou.findFirst({
+      where: { id, serie: { pereche: { fermaId } } },
+      include: { serie: true },
+    });
     if (!ou) {
       throw new NotFoundException('Oul nu a fost gasit');
     }
 
-    return this.prisma.ou.update({
+    const actualizat = await this.prisma.ou.update({
       where: { id },
-      data: { status: dto.status },
+      data: { status: dto.status, dataDepunere: dto.dataDepunere },
     });
+
+    // Daca s-a schimbat data oului, tinem "primul ou" al seriei la zi - dar doar cand
+    // era legat de acest ou sau data noua e mai veche; o data setata manual pe alt ou
+    // ramane neatinsa.
+    if (dto.dataDepunere) {
+      const { dataPrimOu } = ou.serie;
+      const eraPrimul = dataPrimOu?.getTime() === ou.dataDepunere.getTime();
+      if (!dataPrimOu || eraPrimul || dto.dataDepunere < dataPrimOu) {
+        const primul = await this.prisma.ou.aggregate({
+          where: { serieId: ou.serieId },
+          _min: { dataDepunere: true },
+        });
+        await this.prisma.serieCuibarit.update({
+          where: { id: ou.serieId },
+          data: { dataPrimOu: primul._min.dataDepunere },
+        });
+      }
+    }
+
+    return actualizat;
   }
 
   async eclozeaza(fermaId: string, id: string, dto: EclozeazaDto) {

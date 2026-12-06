@@ -30,7 +30,7 @@ export class SeriiService {
       },
     });
     if (!serie) {
-      throw new NotFoundException('Seria de cuibarit nu a fost gasita');
+      throw new NotFoundException('Seria cuibar nu a fost gasita');
     }
     return serie;
   }
@@ -56,7 +56,7 @@ export class SeriiService {
       where: { id, pereche: { fermaId } },
     });
     if (!serie) {
-      throw new NotFoundException('Seria de cuibarit nu a fost gasita');
+      throw new NotFoundException('Seria cuibar nu a fost gasita');
     }
     return serie;
   }

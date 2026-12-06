@@ -34,6 +34,11 @@ export interface CreateOuValues {
   dataDepunere?: string;
 }
 
+export interface UpdateOuValues {
+  status?: StatusOu;
+  dataDepunere?: string;
+}
+
 export interface EclozeazaValues {
   nrInel: string;
   rnc?: string;

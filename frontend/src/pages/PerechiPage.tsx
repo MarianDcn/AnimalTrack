@@ -60,7 +60,7 @@ export function PerechiPage() {
 
   async function onSterge(p: Pereche) {
     const confirmat = confirm(
-      `Stergi perechea ${p.mascul.nrInel} × ${p.femela.nrInel}? Se sterg si toate seriile de cuibarit si ouale asociate.`,
+      `Stergi perechea ${p.mascul.nrInel} × ${p.femela.nrInel}? Se sterg si toate seriile cuibar si ouale asociate.`,
     );
     if (!confirmat) return;
     await stergePereche(p.id);

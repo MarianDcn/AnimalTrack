@@ -4,7 +4,7 @@ import type {
   EclozeazaValues,
   Ou,
   SerieCuibarit,
-  StatusOu,
+  UpdateOuValues,
   UpdateSerieValues,
 } from '../types/cuibarit';
 import { apiClient } from './client';
@@ -36,8 +36,8 @@ export async function adaugaOu(serieId: string, values: CreateOuValues): Promise
   return data;
 }
 
-export async function actualizeazaStatusOu(id: string, status: StatusOu): Promise<Ou> {
-  const { data } = await apiClient.patch<Ou>(`/oua/${id}`, { status });
+export async function actualizeazaOu(id: string, values: UpdateOuValues): Promise<Ou> {
+  const { data } = await apiClient.patch<Ou>(`/oua/${id}`, values);
   return data;
 }
 
