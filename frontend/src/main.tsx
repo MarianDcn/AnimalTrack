@@ -5,6 +5,7 @@ import './index.css';
 import { App } from './App.tsx';
 import { AuthProvider } from './auth/AuthContext.tsx';
 import { PreferinteProvider } from './preferinte/PreferinteContext.tsx';
+import { PornireServer } from './components/PornireServer.tsx';
 import { ActualizarePWA } from './pwa/ActualizarePWA.tsx';
 
 createRoot(document.getElementById('root')!).render(
@@ -12,7 +13,9 @@ createRoot(document.getElementById('root')!).render(
     <BrowserRouter>
       <AuthProvider>
         <PreferinteProvider>
-          <App />
+          <PornireServer>
+            <App />
+          </PornireServer>
           <ActualizarePWA />
         </PreferinteProvider>
       </AuthProvider>
